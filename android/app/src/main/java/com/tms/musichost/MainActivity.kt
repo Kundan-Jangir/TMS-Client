@@ -51,6 +51,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +65,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -176,6 +180,9 @@ private fun HostDashboard(
     var passText by remember { mutableStateOf("") }
     var channelText by remember { mutableStateOf("") }
     var showAdvancedCreds by remember { mutableStateOf(false) }
+    var myChannels by remember { mutableStateOf<List<TgChannelItem>>(emptyList()) }
+    var loadingChannels by remember { mutableStateOf(false) }
+    val uiScope = rememberCoroutineScope()
 
     LaunchedEffect(state.savedApiId, state.savedApiHash) {
         if (apiIdText.isBlank() && state.savedApiId > 0) apiIdText = state.savedApiId.toString()
@@ -302,7 +309,7 @@ private fun HostDashboard(
                         OutlinedTextField(
                             value = channelText,
                             onValueChange = { channelText = it },
-                            label = { Text("Channel @username, t.me link, or ID") },
+                            label = { Text("@username, invite t.me/+..., or ID") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                         )
@@ -331,6 +338,66 @@ private fun HostDashboard(
                                 shape = RoundedCornerShape(12.dp),
                             ) {
                                 Text("Logout")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                loadingChannels = true
+                                uiScope.launch {
+                                    myChannels = withContext(Dispatchers.IO) {
+                                        MusicHostService.listChannels()
+                                    }
+                                    loadingChannels = false
+                                }
+                            },
+                            enabled = !loadingChannels,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text(
+                                if (loadingChannels) "Loading Channels..." else "Browse My Channels (Public & Private)",
+                                fontSize = 12.sp,
+                            )
+                        }
+                        if (myChannels.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                myChannels.take(15).forEach { ch ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFF07090B))
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                            Text(
+                                                text = ch.title,
+                                                color = Color.White,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                            )
+                                            Text(
+                                                text = if (ch.isPrivate) "Private • ${ch.chatId}" else "@${ch.username}",
+                                                color = Color(0xFF67E8F9),
+                                                fontSize = 11.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                channelText = ch.chatId.toString()
+                                                onScanChannel(ch.chatId.toString())
+                                            },
+                                            enabled = !state.scanning,
+                                            shape = RoundedCornerShape(8.dp),
+                                        ) {
+                                            Text("Scan", fontSize = 11.sp)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -418,6 +485,68 @@ private fun HostDashboard(
                             shape = RoundedCornerShape(12.dp),
                         ) {
                             Text(if (state.authState == "connecting") "Connecting..." else "Connect Telegram")
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.sources.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF111620)),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Subscribed Channels (${state.sources.size})",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    state.sources.forEach { src ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF07090B))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = src.title,
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = "${src.trackCount} songs • ${src.chatId}",
+                                    color = Color(0xFF67E8F9),
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = { onScanChannel(src.chatId.toString()) },
+                                    enabled = state.telegramReady && !state.scanning,
+                                    shape = RoundedCornerShape(8.dp),
+                                ) {
+                                    Text("Rescan", fontSize = 11.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = { MusicHostService.removeSource(src.key) },
+                                    shape = RoundedCornerShape(8.dp),
+                                ) {
+                                    Text("Remove", fontSize = 11.sp, color = Color(0xFFF87171))
+                                }
+                            }
                         }
                     }
                 }

@@ -224,6 +224,59 @@ func (e *Engine) LogoutTelegram() error {
 	return nil
 }
 
+// SourcesJSON returns all subscribed/indexed channels with live song counts from SQLite.
+func (e *Engine) SourcesJSON() string {
+	e.mu.Lock()
+	store := e.store
+	e.mu.Unlock()
+	if store == nil {
+		return "[]"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	sources, err := store.ListSources(ctx)
+	if err != nil || len(sources) == 0 {
+		return "[]"
+	}
+	raw, _ := json.Marshal(sources)
+	return string(raw)
+}
+
+// RemoveSource deletes a subscribed channel and all its indexed tracks from SQLite.
+func (e *Engine) RemoveSource(sourceKey string) error {
+	e.mu.Lock()
+	store := e.store
+	e.mu.Unlock()
+	if store == nil {
+		return errors.New("database not initialized")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return store.DeleteSource(ctx, sourceKey)
+}
+
+// ListChannelsJSON returns all Telegram channels/groups (public & private) visible to this account.
+func (e *Engine) ListChannelsJSON() (string, error) {
+	e.mu.Lock()
+	src := e.tgSrc
+	e.mu.Unlock()
+	if src == nil || !src.Ready() {
+		return "[]", errors.New("telegram is not connected")
+	}
+	api := src.API()
+	if api == nil {
+		return "[]", errors.New("telegram is not connected")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	channels, err := indexer.ListUserChannels(ctx, api)
+	if err != nil {
+		return "[]", err
+	}
+	raw, _ := json.Marshal(channels)
+	return string(raw), nil
+}
+
 // ScanChannel resolves a @username / t.me link / numeric channel ID and indexes all audio files.
 func (e *Engine) ScanChannel(channelInput string) error {
 	e.mu.Lock()

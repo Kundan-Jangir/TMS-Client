@@ -25,6 +25,21 @@ import mobile.Engine
 import mobile.Mobile
 import org.json.JSONObject
 
+data class SourceItem(
+    val key: String,
+    val chatId: Long,
+    val title: String,
+    val trackCount: Int,
+    val lastMessageId: Long,
+)
+
+data class TgChannelItem(
+    val chatId: Long,
+    val title: String,
+    val username: String,
+    val isPrivate: Boolean,
+)
+
 data class HostState(
     val running: Boolean = false,
     val listenAddr: String = "127.0.0.1:8080",
@@ -40,6 +55,7 @@ data class HostState(
     val scanStatus: String = "",
     val savedApiId: Int = 0,
     val savedApiHash: String = "",
+    val sources: List<SourceItem> = emptyList(),
 )
 
 class MusicHostService : Service() {
@@ -129,6 +145,21 @@ class MusicHostService : Service() {
                     val apiId = authJson.optInt("api_id", 0)
                     val apiHash = authJson.optString("api_hash", "")
 
+                    val srcArr = org.json.JSONArray(eng.sourcesJSON())
+                    val srcList = mutableListOf<SourceItem>()
+                    for (i in 0 until srcArr.length()) {
+                        val o = srcArr.getJSONObject(i)
+                        srcList.add(
+                            SourceItem(
+                                key = o.optString("key", ""),
+                                chatId = o.optLong("chat_id", 0L),
+                                title = o.optString("title", "Untitled"),
+                                trackCount = o.optInt("track_count", 0),
+                                lastMessageId = o.optLong("last_message_id", 0L),
+                            )
+                        )
+                    }
+
                     _state.value = _state.value.copy(
                         running = running,
                         trackCount = tracks,
@@ -140,6 +171,7 @@ class MusicHostService : Service() {
                         scanStatus = scanStatus,
                         savedApiId = apiId,
                         savedApiHash = apiHash,
+                        sources = srcList,
                     )
                     updateNotification(
                         "Running • $tracks tracks • " +
@@ -284,10 +316,43 @@ class MusicHostService : Service() {
             }
         }
 
+        fun listChannels(): List<TgChannelItem> {
+            val eng = activeEngine ?: return emptyList()
+            return try {
+                val raw = eng.listChannelsJSON()
+                val arr = org.json.JSONArray(raw)
+                val out = mutableListOf<TgChannelItem>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    out.add(
+                        TgChannelItem(
+                            chatId = o.optLong("chat_id", 0L),
+                            title = o.optString("title", "Untitled"),
+                            username = o.optString("username", ""),
+                            isPrivate = o.optBoolean("is_private", true),
+                        )
+                    )
+                }
+                out
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
         fun logoutTelegram() {
             try {
                 activeEngine?.logoutTelegram()
             } catch (_: Exception) {
+            }
+        }
+
+        fun removeSource(sourceKey: String): String? {
+            val eng = activeEngine ?: return "Start the server first"
+            return try {
+                eng.removeSource(sourceKey)
+                null
+            } catch (e: Exception) {
+                e.message ?: "Failed to remove source"
             }
         }
 

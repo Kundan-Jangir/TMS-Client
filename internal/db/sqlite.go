@@ -162,11 +162,13 @@ ON CONFLICT(key) DO UPDATE SET
 	return err
 }
 
-// ListSources returns all configured sources.
+// ListSources returns all configured sources with accurate live track counts.
 func (s *Store) ListSources(ctx context.Context) ([]model.Source, error) {
 	rows, err := s.sql.QueryContext(ctx, `
-SELECT key, chat_id, channel_id, access_hash, topic_id, title, last_message_id, track_count, enabled
-FROM sources ORDER BY lower(title)
+SELECT s.key, s.chat_id, s.channel_id, s.access_hash, s.topic_id, s.title, s.last_message_id,
+       (SELECT COUNT(*) FROM tracks t WHERE t.source_key = s.key) AS live_count,
+       s.enabled
+FROM sources s ORDER BY lower(s.title)
 `)
 	if err != nil {
 		return nil, err
