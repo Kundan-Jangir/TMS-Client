@@ -1,0 +1,5 @@
+<resources>
+    <color name="tms_bg">#07090B</color>
+    <color name="tms_surface">#111620</color>
+    <color name="tms_accent">#22D3EE</color>
+</resources>

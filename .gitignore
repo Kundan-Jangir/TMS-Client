@@ -1,0 +1,32 @@
+# Local runtime data & secrets (NEVER commit!)
+data/
+*.db
+*.db-wal
+*.db-shm
+config.json
+tg_session.json
+*.session
+*.session-journal
+.env
+config.env
+
+# Go build outputs
+*.exe
+*.out
+*.test
+
+# Android / Gradle build artifacts
+android/.gradle/
+android/.idea/
+android/local.properties
+android/**/build/
+android/app/release/
+*.apk
+*.aab
+*.iml
+.DS_Store
+Thumbs.db
+
+# Generated native AAR (rebuild with: gomobile bind -target=android/arm64 -androidapi=24 -o android/app/libs/tms.aar ./mobile)
+android/app/libs/*.aar
+android/app/libs/*-sources.jar
